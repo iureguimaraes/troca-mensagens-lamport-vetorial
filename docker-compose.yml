@@ -38,5 +38,18 @@ services:
       AUTO_INTERVAL_MS: 3000
     ports: ["3003:3000"]
 
+  dashboard:
+    image: nginx:alpine
+    ports:
+      - "8080:80"
+    volumes:
+      - ./dashboard:/usr/share/nginx/html:ro
+    networks:
+      - sd-net
+    depends_on:
+      - p1
+      - p2
+      - p3
+
 networks:
   sd-net:

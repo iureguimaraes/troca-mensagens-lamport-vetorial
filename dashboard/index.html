@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Painel — Relógios Lógicos</title>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        margin: 2rem;
+        background: #111;
+        color: #eee;
+      }
+      .ok {
+        color: #4ade80;
+      }
+      .erro {
+        color: #f87171;
+      }
+      #status {
+        display: flex;
+        gap: 1.5rem;
+        list-style: none;
+        padding: 0;
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        font-size: 14px;
+      }
+      th,
+      td {
+        border-bottom: 1px solid #333;
+        padding: 6px 10px;
+        text-align: left;
+        white-space: nowrap;
+      }
+      th {
+        background: #1c1c1c;
+        position: sticky;
+        top: 0;
+      }
+      td.mono {
+        font-family: ui-monospace, monospace;
+      }
+      .p1 {
+        color: #60a5fa;
+      }
+      .p2 {
+        color: #4ade80;
+      }
+      .p3 {
+        color: #f472b6;
+      }
+      .tipo {
+        font-weight: 600;
+      }
+
+      #filtros {
+        margin-bottom: 1rem;
+      }
+      #filtros label {
+        margin-right: 1rem;
+        cursor: pointer;
+      }
+
+      tbody tr[data-msg-id] {
+        cursor: pointer;
+      }
+      tr.par {
+        background: #3b3b1a;
+      }
+      tr.par td {
+        border-bottom-color: #facc15;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Painel — Relógios Lógicos</h1>
+    <ul id="status"></ul>
+    <p id="resumo"></p>
+
+    <div id="filtros">
+      Mostrar:
+      <label class="p1"><input type="checkbox" value="1" checked /> P1</label>
+      <label class="p2"><input type="checkbox" value="2" checked /> P2</label>
+      <label class="p3"><input type="checkbox" value="3" checked /> P3</label>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Lamport</th>
+          <th>Processo</th>
+          <th>Tipo</th>
+          <th>msgId</th>
+          <th>De / Para</th>
+          <th>Corpo</th>
+          <th>Vetor antes</th>
+          <th>Vetor depois</th>
+          <th>Hora</th>
+        </tr>
+      </thead>
+      <tbody id="linhas"></tbody>
+    </table>
+
+    <script>
+      const PROCESSOS = [
+        { id: 1, url: "http://localhost:3001" },
+        { id: 2, url: "http://localhost:3002" },
+        { id: 3, url: "http://localhost:3003" },
+      ];
+      const INTERVALO_MS = 2000;
+
+      let ultimosEventos = [];
+      let msgDestacada = null;
+      function processosVisiveis() {
+        return new Set(
+          [...document.querySelectorAll("#filtros input:checked")].map((c) =>
+            Number(c.value),
+          ),
+        );
+      }
+
+      function redesenhar() {
+        const visiveis = processosVisiveis();
+        const filtrados = ultimosEventos.filter((ev) =>
+          visiveis.has(ev.process),
+        );
+        desenharTabela(filtrados, ultimosEventos.length);
+      }
+
+      async function buscarEventos(p) {
+        const r = await fetch(`${p.url}/events`);
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return r.json();
+      }
+
+      // Ordem total de Lamport: (lamport, processo)
+      function ordenar(eventos) {
+        return eventos.sort(
+          (a, b) =>
+            a.lamport - b.lamport || a.process - b.process || a.seq - b.seq,
+        );
+      }
+
+      function deParaTexto(ev) {
+        const nomes = (ev.peers ?? []).map((n) => `P${n}`).join(", ");
+        if (ev.type === "SEND") return `→ ${nomes}`;
+        if (ev.type === "RECEIVE") return `← ${nomes}`;
+        return "—";
+      }
+
+      function vetorTexto(v) {
+        return v ? `[${v.join(", ")}]` : "—";
+      }
+
+      function horaTexto(iso) {
+        const d = new Date(iso);
+        const ms = String(d.getMilliseconds()).padStart(3, "0");
+        return `${d.toLocaleTimeString("pt-BR")}.${ms}`;
+      }
+
+      function celula(texto, classe) {
+        const td = document.createElement("td");
+        td.textContent = texto;
+        if (classe) td.className = classe;
+        return td;
+      }
+
+      function desenharStatus(resultados) {
+        const ul = document.getElementById("status");
+        ul.innerHTML = "";
+        resultados.forEach((res, i) => {
+          const p = PROCESSOS[i];
+          const li = document.createElement("li");
+          if (res.status === "fulfilled") {
+            li.textContent = `P${p.id}: OK (${res.value.length})`;
+            li.className = "ok";
+          } else {
+            li.textContent = `P${p.id}: ERRO (${res.reason.message})`;
+            li.className = "erro";
+          }
+          ul.appendChild(li);
+        });
+      }
+
+      function desenharTabela(eventos, total) {
+        const tbody = document.getElementById("linhas");
+        tbody.innerHTML = "";
+        for (const ev of eventos) {
+          const tr = document.createElement("tr");
+          const cor = `p${ev.process}`;
+          if (ev.msgId) tr.dataset.msgId = ev.msgId;
+          if (ev.msgId && ev.msgId === msgDestacada) tr.classList.add("par");
+          tr.appendChild(celula(ev.lamport, "mono"));
+          tr.appendChild(celula(`P${ev.process}`, `${cor} tipo`));
+          tr.appendChild(celula(ev.type, `${cor} tipo`));
+          tr.appendChild(celula(ev.msgId ?? "—", "mono"));
+          tr.appendChild(celula(deParaTexto(ev)));
+          tr.appendChild(celula(ev.body ?? "—"));
+          tr.appendChild(celula(vetorTexto(ev.vectorBefore), "mono"));
+          tr.appendChild(celula(vetorTexto(ev.vectorAfter), "mono"));
+          tr.appendChild(celula(horaTexto(ev.at), "mono"));
+          tbody.appendChild(tr);
+        }
+        document.getElementById("resumo").textContent =
+          `${eventos.length} de ${total} eventos · atualiza a cada ${INTERVALO_MS / 1000}s` +
+          (msgDestacada ? ` · destacando ${msgDestacada}` : "");
+      }
+
+      async function atualizar() {
+        const resultados = await Promise.allSettled(
+          PROCESSOS.map(buscarEventos),
+        );
+        desenharStatus(resultados);
+        const todos = resultados
+          .filter((r) => r.status === "fulfilled")
+          .flatMap((r) => r.value);
+        ultimosEventos = ordenar(todos);
+        redesenhar();
+        setTimeout(atualizar, INTERVALO_MS);
+      }
+
+      document.getElementById("filtros").addEventListener("change", redesenhar);
+      document.getElementById("linhas").addEventListener("click", (e) => {
+        const tr = e.target.closest("tr");
+        if (!tr || !tr.dataset.msgId) return;
+        msgDestacada =
+          msgDestacada === tr.dataset.msgId ? null : tr.dataset.msgId;
+        redesenhar();
+      });
+      atualizar();
+    </script>
+  </body>
+</html>
