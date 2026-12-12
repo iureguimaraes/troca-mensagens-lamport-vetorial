@@ -2,10 +2,12 @@ import express from "express";
 import { deliver } from "./transport";
 import { loadConfig } from "./config";
 import { ProcessNode, Message } from "./node";
+import { randomDelay } from "./delay";
 import { startAutoEvents } from "./auto";
 
 const config = loadConfig();
 const node = new ProcessNode(config);
+const MAX_PROC_DELAY_MS = Number(process.env.MAX_PROC_DELAY_MS ?? 500);
 const app = express();
 app.use(express.json());
 
@@ -13,8 +15,12 @@ app.get("/health", (_req, res) => {
   res.json({ ok: true, process: `P${config.processId}` });
 });
 
-app.post("/message", (req, res) => {
+app.post("/message", async (req, res) => {
   const msg = req.body as Message;
+
+  // simula fila/processamento antes da entrega
+  await randomDelay(MAX_PROC_DELAY_MS);
+  // relógios atualizados e evento registrado juntos de forma síncrona
   node.receiveMessage(msg);
   res.json({ ok: true });
 });
@@ -35,8 +41,10 @@ app.post("/send", async (req, res) => {
       : raw.split(",").map(Number);
   const body = String(req.query.body ?? "");
 
-  const msg = node.createMessage(to, body); // síncrono: relógios atualizados e envio registrado
-  await deliver(msg, config.peers); // só depois vai para a rede
+  // síncrono: relógios atualizados e envio registrado
+  const msg = node.createMessage(to, body);
+  // só depois vai para a rede
+  await deliver(msg, config.peers);
   res.json(msg);
 });
 

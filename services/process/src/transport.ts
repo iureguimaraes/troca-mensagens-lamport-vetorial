@@ -1,4 +1,7 @@
 import { Message } from "./node";
+import { randomDelay } from "./delay";
+
+const MAX_NET_DELAY_MS = Number(process.env.MAX_NET_DELAY_MS ?? 1500);
 
 // Entrega a mensagem a cada destino via HTTP. O timestamp já está fixado em createMessage().
 export async function deliver(
@@ -13,6 +16,9 @@ export async function deliver(
         return;
       }
       try {
+        // simula latência de rede variável
+        await randomDelay(MAX_NET_DELAY_MS);
+
         await fetch(`${url}/message`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
