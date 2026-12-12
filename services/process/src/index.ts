@@ -11,8 +11,19 @@ const MAX_PROC_DELAY_MS = Number(process.env.MAX_PROC_DELAY_MS ?? 500);
 const app = express();
 app.use(express.json());
 
+// Permite que o painel leia /events pelo navegador (CORS)
+app.use((_req, res, next) => {
+  res.setHeader("Access-Control-Allow-Origin", "*");
+  next();
+});
+
 app.get("/health", (_req, res) => {
   res.json({ ok: true, process: `P${config.processId}` });
+});
+
+// Rota de histórico completo de eventos do processo
+app.get("/events", (_req, res) => {
+  res.json(node.log.all());
 });
 
 app.post("/message", async (req, res) => {

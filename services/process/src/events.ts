@@ -17,6 +17,11 @@ export interface ProcessEvent {
 
 type NewEvent = Omit<ProcessEvent, "seq" | "at">;
 
+// Códigos ANSI de cor:
+// P1 ciano, P2 amarelo, P3 magenta, P4 verde, P5 azul
+const COLORS = ["\x1b[36m", "\x1b[33m", "\x1b[35m", "\x1b[32m", "\x1b[34m"];
+const RESET = "\x1b[0m";
+
 function format(e: ProcessEvent): string {
   const p = `[P${e.process}]`;
   const type = e.type.padEnd(8);
@@ -26,7 +31,9 @@ function format(e: ProcessEvent): string {
   if (e.type === "SEND") msg = `msg=${e.msgId} → ${peers}`;
   if (e.type === "RECEIVE") msg = `msg=${e.msgId} ← ${peers}`;
 
-  return `${p} ${type} ${msg.padEnd(22)} L=${e.lamport}  V=[${e.vectorBefore}] → [${e.vectorAfter}]`;
+  const line = `${p} ${type} ${msg.padEnd(22)} L=${e.lamport}  V=[${e.vectorBefore}] → [${e.vectorAfter}]`;
+  const color = COLORS[(e.process - 1) % COLORS.length];
+  return `${color}${line}${RESET}`;
 }
 
 export class EventLog {
