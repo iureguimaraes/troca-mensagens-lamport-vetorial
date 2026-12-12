@@ -72,6 +72,60 @@
       tr.par td {
         border-bottom-color: #facc15;
       }
+
+      #diagrama-box {
+        overflow-x: auto;
+        margin: 1rem 0 2rem;
+        border: 1px solid #333;
+        background: #161616;
+      }
+      #diagrama text {
+        fill: #aaa;
+        font-size: 12px;
+        font-family: ui-monospace, monospace;
+      }
+      #diagrama text[class] {
+        fill: currentColor;
+        font-weight: 600;
+      }
+      #diagrama .linha {
+        stroke: #555;
+        stroke-width: 2;
+      }
+      #diagrama .tick {
+        stroke: #2a2a2a;
+      }
+      #diagrama circle {
+        fill: currentColor;
+        stroke: #111;
+        stroke-width: 2;
+      }
+      #diagrama circle.interno {
+        fill: #161616;
+        stroke: currentColor;
+      }
+
+      #diagrama marker path {
+        fill: currentColor;
+      }
+      #diagrama .msg {
+        stroke: currentColor;
+        stroke-width: 2;
+        fill: none;
+        opacity: 0.8;
+      }
+
+      #diagrama circle[data-msg-id] {
+        cursor: pointer;
+      }
+      #diagrama circle.par {
+        stroke: #facc15;
+        stroke-width: 3;
+      }
+      #diagrama .msg.par {
+        stroke-width: 4;
+        opacity: 1;
+      }
     </style>
   </head>
   <body>
@@ -85,6 +139,10 @@
       <label class="p2"><input type="checkbox" value="2" checked /> P2</label>
       <label class="p3"><input type="checkbox" value="3" checked /> P3</label>
     </div>
+
+    <h2>Diagrama espaço-tempo</h2>
+    <div id="diagrama-box"><svg id="diagrama"></svg></div>
+    <h2>Eventos</h2>
 
     <table>
       <thead>
@@ -113,6 +171,142 @@
 
       let ultimosEventos = [];
       let msgDestacada = null;
+
+      const SVG_NS = "http://www.w3.org/2000/svg";
+      const DIAG = { margemEsq: 60, margemTopo: 30, passoX: 50, passoY: 70 };
+
+      function svgEl(tag, attrs) {
+        const el = document.createElementNS(SVG_NS, tag);
+        for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+        return el;
+      }
+
+      function posX(lamport) {
+        return DIAG.margemEsq + lamport * DIAG.passoX;
+      }
+
+      function posY(processo) {
+        return DIAG.margemTopo + (processo - 1) * DIAG.passoY;
+      }
+
+      function desenharDiagrama(eventos) {
+        const svg = document.getElementById("diagrama");
+        svg.innerHTML = "";
+
+        // Pontas de seta: uma por processo, na cor dele
+        const defs = svgEl("defs", {});
+        for (const p of PROCESSOS) {
+          const m = svgEl("marker", {
+            id: `seta-${p.id}`,
+            viewBox: "0 0 10 10",
+            refX: 10,
+            refY: 5,
+            markerWidth: 6,
+            markerHeight: 6,
+            orient: "auto-start-reverse",
+          });
+          m.appendChild(
+            svgEl("path", { d: "M0,0 L10,5 L0,10 z", class: `p${p.id}` }),
+          );
+          defs.appendChild(m);
+        }
+        svg.appendChild(defs);
+
+        const maxL = Math.max(1, ...eventos.map((e) => e.lamport));
+        const largura = posX(maxL + 1);
+        const altura = posY(PROCESSOS.length) + DIAG.margemTopo;
+        svg.setAttribute("width", largura);
+        svg.setAttribute("height", altura);
+
+        // Marcas do eixo Lamport
+        for (let l = 1; l <= maxL; l++) {
+          svg.appendChild(
+            svgEl("line", {
+              x1: posX(l),
+              y1: 10,
+              x2: posX(l),
+              y2: altura - 12,
+              class: "tick",
+            }),
+          );
+          const t = svgEl("text", {
+            x: posX(l),
+            y: altura - 2,
+            "text-anchor": "middle",
+          });
+          t.textContent = l;
+          svg.appendChild(t);
+        }
+
+        // Linha de cada processo
+        for (const p of PROCESSOS) {
+          const y = posY(p.id);
+          svg.appendChild(
+            svgEl("line", {
+              x1: DIAG.margemEsq - 10,
+              y1: y,
+              x2: largura - 10,
+              y2: y,
+              class: "linha",
+            }),
+          );
+          const t = svgEl("text", { x: 10, y: y + 4, class: `p${p.id}` });
+          t.textContent = `P${p.id}`;
+          svg.appendChild(t);
+        }
+
+        // Setas das mensagens: SEND -> cada RECEIVE com o mesmo msgId
+        const envios = new Map(
+          eventos.filter((e) => e.type === "SEND").map((e) => [e.msgId, e]),
+        );
+        for (const rec of eventos) {
+          if (rec.type !== "RECEIVE") continue;
+          const env = envios.get(rec.msgId);
+          if (!env) continue;
+          const x1 = posX(env.lamport);
+          const y1 = posY(env.process);
+          const x2 = posX(rec.lamport);
+          const y2 = posY(rec.process);
+          // Recua a ponta para ela parar antes do círculo de destino
+          const dx = x2 - x1;
+          const dy = y2 - y1;
+          const dist = Math.hypot(dx, dy);
+          const recuo = 9;
+          svg.appendChild(
+            svgEl("line", {
+              x1,
+              y1,
+              x2: x2 - (dx / dist) * recuo,
+              y2: y2 - (dy / dist) * recuo,
+              class: `msg p${env.process}${rec.msgId === msgDestacada ? " par" : ""}`,
+              "marker-end": `url(#seta-${env.process})`,
+            }),
+          );
+        }
+
+        // Pontos dos eventos (interno = vazado)
+        for (const ev of eventos) {
+          const classes = [`p${ev.process}`];
+          if (ev.type !== "SEND" && ev.type !== "RECEIVE")
+            classes.push("interno");
+          if (ev.msgId && ev.msgId === msgDestacada) classes.push("par");
+          const c = svgEl("circle", {
+            cx: posX(ev.lamport),
+            cy: posY(ev.process),
+            r: 7,
+            class: classes.join(" "),
+          });
+          if (ev.msgId) c.dataset.msgId = ev.msgId;
+          const dica = svgEl("title", {});
+          dica.textContent =
+            `P${ev.process} ${ev.type}${ev.msgId ? " " + ev.msgId : ""}\n` +
+            `Lamport: ${ev.lamport}\n` +
+            `Vetor: ${vetorTexto(ev.vectorAfter)}`;
+          c.appendChild(dica);
+          svg.appendChild(c);
+        }
+      }
+
       function processosVisiveis() {
         return new Set(
           [...document.querySelectorAll("#filtros input:checked")].map((c) =>
@@ -121,12 +315,23 @@
         );
       }
 
+      let ultimaAssinatura = "";
+
       function redesenhar() {
         const visiveis = processosVisiveis();
         const filtrados = ultimosEventos.filter((ev) =>
           visiveis.has(ev.process),
         );
+        // Só redesenha se algo mudou para evitar da dica piscar
+        const assinatura = JSON.stringify([
+          filtrados.map((e) => `${e.process}-${e.seq}`),
+          ultimosEventos.length,
+          msgDestacada,
+        ]);
+        if (assinatura === ultimaAssinatura) return;
+        ultimaAssinatura = assinatura;
         desenharTabela(filtrados, ultimosEventos.length);
+        desenharDiagrama(filtrados);
       }
 
       async function buscarEventos(p) {
@@ -207,6 +412,14 @@
           `${eventos.length} de ${total} eventos · atualiza a cada ${INTERVALO_MS / 1000}s` +
           (msgDestacada ? ` · destacando ${msgDestacada}` : "");
       }
+
+      document.getElementById("diagrama").addEventListener("click", (e) => {
+        const c = e.target.closest("circle");
+        if (!c || !c.dataset.msgId) return;
+        msgDestacada =
+          msgDestacada === c.dataset.msgId ? null : c.dataset.msgId;
+        redesenhar();
+      });
 
       async function atualizar() {
         const resultados = await Promise.allSettled(
