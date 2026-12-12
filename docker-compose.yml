@@ -1,0 +1,42 @@
+x-process: &process
+  build: ./services/process
+  image: troca-mensagens-process
+  init: true
+  networks: [sd-net]
+
+services:
+  p1:
+    <<: *process
+    container_name: p1
+    environment:
+      PROCESS_ID: 1
+      N: 3
+      PEERS: "2=http://p2:3000,3=http://p3:3000"
+      AUTO: ${AUTO:-true}
+      AUTO_INTERVAL_MS: 3000
+    ports: ["3001:3000"]
+
+  p2:
+    <<: *process
+    container_name: p2
+    environment:
+      PROCESS_ID: 2
+      N: 3
+      PEERS: "1=http://p1:3000,3=http://p3:3000"
+      AUTO: ${AUTO:-true}
+      AUTO_INTERVAL_MS: 3000
+    ports: ["3002:3000"]
+
+  p3:
+    <<: *process
+    container_name: p3
+    environment:
+      PROCESS_ID: 3
+      N: 3
+      PEERS: "1=http://p1:3000,2=http://p2:3000"
+      AUTO: ${AUTO:-true}
+      AUTO_INTERVAL_MS: 3000
+    ports: ["3003:3000"]
+
+networks:
+  sd-net:
