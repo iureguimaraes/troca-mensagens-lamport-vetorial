@@ -126,6 +126,32 @@
         stroke-width: 4;
         opacity: 1;
       }
+
+      #comparacao {
+        margin: 1rem 0;
+        padding: 0.75rem 1rem;
+        border: 1px solid #333;
+        background: #161616;
+      }
+      tr.selecionado td {
+        background: #1e293b;
+      }
+      #comparacao {
+        white-space: pre-line;
+        line-height: 1.6;
+        font-family: ui-monospace, monospace;
+        font-size: 13px;
+      }
+
+      #diagrama circle.selecionado {
+        stroke: #e2e8f0;
+        stroke-width: 3;
+      }
+      #diagrama text.rotulo {
+        fill: #e2e8f0;
+        font-weight: 700;
+        font-size: 13px;
+      }
     </style>
   </head>
   <body>
@@ -140,6 +166,8 @@
       <label class="p3"><input type="checkbox" value="3" checked /> P3</label>
     </div>
 
+    <div id="comparacao"></div>
+
     <h2>Diagrama espaço-tempo</h2>
     <div id="diagrama-box"><svg id="diagrama"></svg></div>
     <h2>Eventos</h2>
@@ -147,6 +175,7 @@
     <table>
       <thead>
         <tr>
+          <th>Comparar</th>
           <th>Lamport</th>
           <th>Processo</th>
           <th>Tipo</th>
@@ -171,6 +200,74 @@
 
       let ultimosEventos = [];
       let msgDestacada = null;
+
+      let selecionados = []; // chaves "processo-seq", no máximo 2
+
+      function chave(ev) {
+        return `${ev.process}-${ev.seq}`;
+      }
+
+      function descreverEvento(ev) {
+        return (
+          `P${ev.process} ${ev.type}${ev.msgId ? " " + ev.msgId : ""} ` +
+          `(L=${ev.lamport}, V=${vetorTexto(ev.vectorAfter)})`
+        );
+      }
+
+      // Mesma regra de src/clocks/vector.ts (compare)
+      function compararVetores(a, b) {
+        let menor = false;
+        let maior = false;
+        for (let i = 0; i < a.length; i++) {
+          if (a[i] < b[i]) menor = true;
+          if (a[i] > b[i]) maior = true;
+        }
+        if (menor && maior) return "concurrent";
+        if (menor) return "before";
+        if (maior) return "after";
+        return "equal";
+      }
+
+      function textoRelacao(a, b) {
+        const rel = compararVetores(a.vectorAfter, b.vectorAfter);
+        const la = a.lamport;
+        const lb = b.lamport;
+        let vetor;
+        let lamport;
+        if (rel === "before" || rel === "after") {
+          const [x, y] = rel === "before" ? ["a", "b"] : ["b", "a"];
+          vetor = `Vetor: ${x} -> ${y} (${x} aconteceu antes de ${y}: relação causal)`;
+          lamport = `Lamport: L(a)=${la}, L(b)=${lb} <- consistente: se ${x} <- ${y}, então L(${x}) < L(${y})`;
+        } else if (rel === "concurrent") {
+          vetor = "Vetor: a || b (concorrentes: nenhum vetor domina o outro)";
+          lamport =
+            la === lb
+              ? `Lamport: L(a)=L(b)=${la} -> empate; a ordem total desempata pelo id do processo`
+              : `Lamport: L(a)=${la}, L(b)=${lb} -> sugere uma ordem, mas NÃO há causalidade (Lamport sozinho não detecta concorrência)`;
+        } else {
+          vetor = "Vetor: a = b (mesmo evento)";
+          lamport = `Lamport: L(a)=L(b)=${la}`;
+        }
+        return `${vetor}\n${lamport}`;
+      }
+
+      function desenharComparacao() {
+        const box = document.getElementById("comparacao");
+        const evs = selecionados
+          .map((k) => ultimosEventos.find((ev) => chave(ev) === k))
+          .filter(Boolean);
+        if (evs.length === 0) {
+          box.textContent =
+            'Marque 2 eventos na coluna "Comparar" para ver a relação entre eles.';
+        } else if (evs.length === 1) {
+          box.textContent = `a = ${descreverEvento(evs[0])} · marque mais 1 evento`;
+        } else {
+          box.textContent =
+            `a = ${descreverEvento(evs[0])}\n` +
+            `b = ${descreverEvento(evs[1])}\n` +
+            textoRelacao(evs[0], evs[1]);
+        }
+      }
 
       const SVG_NS = "http://www.w3.org/2000/svg";
       const DIAG = { margemEsq: 60, margemTopo: 30, passoX: 50, passoY: 70 };
@@ -290,6 +387,10 @@
           if (ev.type !== "SEND" && ev.type !== "RECEIVE")
             classes.push("interno");
           if (ev.msgId && ev.msgId === msgDestacada) classes.push("par");
+
+          const idxSel = selecionados.indexOf(chave(ev));
+          if (idxSel >= 0) classes.push("selecionado");
+
           const c = svgEl("circle", {
             cx: posX(ev.lamport),
             cy: posY(ev.process),
@@ -304,6 +405,17 @@
             `Vetor: ${vetorTexto(ev.vectorAfter)}`;
           c.appendChild(dica);
           svg.appendChild(c);
+
+          if (idxSel >= 0) {
+            const r = svgEl("text", {
+              x: posX(ev.lamport),
+              y: posY(ev.process) - 14,
+              "text-anchor": "middle",
+              class: "rotulo",
+            });
+            r.textContent = idxSel === 0 ? "a" : "b";
+            svg.appendChild(r);
+          }
         }
       }
 
@@ -327,11 +439,13 @@
           filtrados.map((e) => `${e.process}-${e.seq}`),
           ultimosEventos.length,
           msgDestacada,
+          selecionados,
         ]);
         if (assinatura === ultimaAssinatura) return;
         ultimaAssinatura = assinatura;
         desenharTabela(filtrados, ultimosEventos.length);
         desenharDiagrama(filtrados);
+        desenharComparacao();
       }
 
       async function buscarEventos(p) {
@@ -350,8 +464,8 @@
 
       function deParaTexto(ev) {
         const nomes = (ev.peers ?? []).map((n) => `P${n}`).join(", ");
-        if (ev.type === "SEND") return `→ ${nomes}`;
-        if (ev.type === "RECEIVE") return `← ${nomes}`;
+        if (ev.type === "SEND") return `-> ${nomes}`;
+        if (ev.type === "RECEIVE") return `<- ${nomes}`;
         return "—";
       }
 
@@ -397,6 +511,17 @@
           const cor = `p${ev.process}`;
           if (ev.msgId) tr.dataset.msgId = ev.msgId;
           if (ev.msgId && ev.msgId === msgDestacada) tr.classList.add("par");
+
+          const tdSel = document.createElement("td");
+          const cb = document.createElement("input");
+          cb.type = "checkbox";
+          cb.className = "sel";
+          cb.dataset.chave = chave(ev);
+          cb.checked = selecionados.includes(chave(ev));
+          tdSel.appendChild(cb);
+          tr.appendChild(tdSel);
+          if (cb.checked) tr.classList.add("selecionado");
+
           tr.appendChild(celula(ev.lamport, "mono"));
           tr.appendChild(celula(`P${ev.process}`, `${cor} tipo`));
           tr.appendChild(celula(ev.type, `${cor} tipo`));
@@ -435,11 +560,25 @@
       }
 
       document.getElementById("filtros").addEventListener("change", redesenhar);
+
       document.getElementById("linhas").addEventListener("click", (e) => {
+        if (e.target.matches("input.sel")) return; // checkbox de comparação
         const tr = e.target.closest("tr");
         if (!tr || !tr.dataset.msgId) return;
         msgDestacada =
           msgDestacada === tr.dataset.msgId ? null : tr.dataset.msgId;
+        redesenhar();
+      });
+
+      document.getElementById("linhas").addEventListener("change", (e) => {
+        if (!e.target.matches("input.sel")) return;
+        const k = e.target.dataset.chave;
+        if (e.target.checked) {
+          selecionados.push(k);
+          if (selecionados.length > 2) selecionados.shift();
+        } else {
+          selecionados = selecionados.filter((x) => x !== k);
+        }
         redesenhar();
       });
       atualizar();
