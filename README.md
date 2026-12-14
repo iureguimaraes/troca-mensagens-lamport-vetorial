@@ -56,3 +56,105 @@ flowchart TB
 - Docker (imagem multi-stage `node:24-alpine`) e Docker Compose
 - nginx (`nginx:alpine`) para servir o painel
 - HTML, CSS e JavaScript puros no painel, com SVG para o diagrama
+
+## Como executar
+
+### Pré-requisitos
+
+- Docker com Docker Compose v2 (comando `docker compose`)
+- Bash, para o script de demonstração
+- Node.js 18 ou mais novo, só para rodar o verificador e os testes fora dos contêineres
+
+### 1. Clonar o repositório
+
+```bash
+git clone https://github.com/SEU-USUARIO/troca-mensagens-lamport-vetorial.git
+cd troca-mensagens-lamport-vetorial
+```
+
+### 2. Modo automático (tráfego aleatório)
+
+```bash
+docker compose up --build
+```
+
+- O terminal mostra o log colorido de P1, P2 e P3, com o Lamport e o vetor antes e depois de cada evento.
+- O painel fica em http://localhost:8080.
+- Para parar: `Ctrl+C` e depois `docker compose down`.
+
+### 3. Demonstração controlada (cenário fixo)
+
+```bash
+./scripts/demo.sh
+```
+
+O script derruba o ambiente, sobe tudo de novo com `AUTO=false` e dispara sempre o mesmo cenário:
+
+1. eventos internos em P1 (a), P2 (c) e P3 (f);
+2. P1 envia m1 para P2 (b, recebido em d);
+3. P2 envia m2 para P3 (e, recebido em g).
+
+No final, ele roda o verificador automático. Os contêineres continuam no ar, então dá para abrir o painel em http://localhost:8080 e analisar os eventos.
+
+### 4. Disparar eventos manualmente
+
+Com o ambiente no modo manual:
+
+```bash
+AUTO=false docker compose up -d --build
+```
+
+```bash
+# evento interno em P1
+curl -X POST http://localhost:3001/internal
+
+# P1 envia para P2 (unicast)
+curl -X POST "http://localhost:3001/send?to=2&body=oi"
+
+# P2 envia para P1 e P3 (multicast)
+curl -X POST "http://localhost:3002/send?to=1,3&body=ola"
+
+# P3 envia para todos os outros
+curl -X POST "http://localhost:3003/send?to=all&body=todos"
+
+# histórico de eventos de P2 (JSON)
+curl http://localhost:3002/events
+```
+
+### 5. Verificador automático
+
+Com o ambiente no ar (em qualquer modo):
+
+```bash
+node scripts/verify.mjs
+```
+
+Ele busca o `/events` dos 3 processos e confere:
+
+1. por processo: o Lamport é estritamente crescente, a componente própria do vetor sobe exatamente 1 a cada evento e o vetor antes de cada evento é igual ao vetor depois do evento anterior;
+2. por mensagem: existe um SEND, o destino está correto e todo RECEIVE tem `L(send) < L(receive)` e `V(send) -> V(receive)`;
+3. a regra de atualização de cada evento: `max` componente a componente no RECEIVE e +1 na posição própria;
+4. a consistência entre os relógios: para todo par, se `V(a) -> V(b)` então `L(a) < L(b)`.
+
+Ele imprime uma linha `OK` ou `FALHA` para cada checagem e termina com código 1 se alguma falhar.
+
+### 6. Testes unitários dos relógios
+
+```bash
+cd services/process
+npm install
+npm test
+```
+
+### Variáveis de ambiente (por processo)
+
+| Variável            | Significado                                                              | Valor no compose                             |
+| ------------------- | ------------------------------------------------------------------------ | -------------------------------------------- |
+| `PROCESS_ID`        | Número do processo (1, 2 ou 3)                                           | 1, 2 e 3                                     |
+| `N`                 | Total de processos (tamanho do vetor)                                    | 3                                            |
+| `PORT`              | Porta HTTP dentro do contêiner                                           | 3000                                         |
+| `PEERS`             | Endereços dos outros processos, ex.: `2=http://p2:3000,3=http://p3:3000` | um por processo                              |
+| `AUTO`              | Liga o gerador automático de eventos                                     | `true` (use `AUTO=false` para o modo manual) |
+| `AUTO_INTERVAL_MS`  | Intervalo entre eventos automáticos                                      | 3000                                         |
+| `MAX_NET_DELAY_MS`  | Atraso máximo de rede                                                    | 1500                                         |
+| `MAX_PROC_DELAY_MS` | Atraso máximo de processamento                                           | 500                                          |
