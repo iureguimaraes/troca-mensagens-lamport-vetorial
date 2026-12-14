@@ -158,3 +158,85 @@ npm test
 | `AUTO_INTERVAL_MS`  | Intervalo entre eventos automáticos                                      | 3000                                         |
 | `MAX_NET_DELAY_MS`  | Atraso máximo de rede                                                    | 1500                                         |
 | `MAX_PROC_DELAY_MS` | Atraso máximo de processamento                                           | 500                                          |
+
+## Exemplo de saída esperada
+
+### Eventos da demonstração (`./scripts/demo.sh`)
+
+| Evento | Processo | Tipo     | Mensagem      | Lamport | Vetor antes | Vetor depois |
+| ------ | -------- | -------- | ------------- | ------- | ----------- | ------------ |
+| a      | P1       | INTERNAL |               | 1       | [0,0,0]     | [1,0,0]      |
+| c      | P2       | INTERNAL |               | 1       | [0,0,0]     | [0,1,0]      |
+| f      | P3       | INTERNAL |               | 1       | [0,0,0]     | [0,0,1]      |
+| b      | P1       | SEND     | m1 (P1 -> P2) | 2       | [1,0,0]     | [2,0,0]      |
+| d      | P2       | RECEIVE  | m1            | 3       | [0,1,0]     | [2,2,0]      |
+| e      | P2       | SEND     | m2 (P2 -> P3) | 4       | [2,2,0]     | [2,3,0]      |
+| g      | P3       | RECEIVE  | m2            | 5       | [0,0,1]     | [2,3,2]      |
+
+No RECEIVE d, o vetor vira `max([0,1,0], [2,0,0]) = [2,1,0]` e depois ganha +1 na posição de P2, ficando `[2,2,0]`. O Lamport vira `max(1, 2) + 1 = 3`.
+
+### Como os vetores comprovam cada relação
+
+- **Causal, `a -> g`:** `[1,0,0]` é menor ou igual a `[2,3,2]` em todas as posições e menor em pelo menos uma. A cadeia é a -> b -> d -> e -> g. O Lamport também respeita: 1 < 5.
+- **Concorrente, `a || c`:** `[1,0,0]` e `[0,1,0]` têm cada um uma posição maior que o outro, então nenhum vem antes do outro. Os dois têm Lamport 1.
+- **Concorrente, `f || e`:** `[0,0,1]` e `[2,3,0]` também não são comparáveis, só que aqui `L(f) = 1 < L(e) = 4`. Isso mostra que `L(a) < L(b)` **não** implica `a -> b`: o Lamport sozinho não detecta concorrência, e o vetor detecta.
+
+### Saída do verificador
+
+```
+OK     P1: 2 eventos carregados
+OK     P2: 3 eventos carregados
+OK     P3: 2 eventos carregados
+OK     P1: Lamport crescente e vetor local consistente (2 eventos)
+OK     P2: Lamport crescente e vetor local consistente (3 eventos)
+OK     P3: Lamport crescente e vetor local consistente (2 eventos)
+OK     Mensagens: 2 SEND, 2 RECEIVE, todos com L(send) < L(receive) e V(send) -> V(receive)
+OK     Regras de atualização: 2 RECEIVE e 5 INTERNAL/SEND com vetor e Lamport corretos
+OK     Consistência: 14 pares com V(a) -> V(b), todos com L(a) < L(b)
+INFO   Concorrentes: 7 pares; em 4 o Lamport é diferente mesmo sem causalidade
+INFO   Exemplo: P3 seq 1 (L=1) || P2 seq 3 (L=4)
+
+RESULTADO: tudo OK
+```
+
+### Formato de um evento em `/events`
+
+```json
+{
+  "process": 2,
+  "type": "RECEIVE",
+  "msgId": "p1-1",
+  "peers": [1],
+  "body": "oi",
+  "lamport": 3,
+  "vectorBefore": [0, 1, 0],
+  "vectorAfter": [2, 2, 0],
+  "seq": 2,
+  "at": "2026-12-14T13:00:00.000Z"
+}
+```
+
+## Estrutura do repositório
+
+```
+.
+├── docker-compose.yml        # p1, p2, p3 e dashboard na rede sd-net
+├── README.md
+├── dashboard/
+│   └── index.html            # painel: tabela, diagrama espaço-tempo e comparação
+├── docs/                     # documento de design
+├── scripts/
+│   ├── demo.sh               # cenário fixo da demonstração
+│   └── verify.mjs            # verificador automático dos relógios
+└── services/process/
+    ├── Dockerfile
+    └── src/
+        ├── clocks/           # lamport.ts, vector.ts e testes
+        ├── node.ts           # aplicação das regras nos eventos
+        ├── events.ts         # registro e log dos eventos
+        ├── transport.ts      # envio HTTP com atraso de rede
+        ├── delay.ts          # atrasos aleatórios
+        ├── auto.ts           # gerador automático
+        ├── config.ts         # variáveis de ambiente
+        └── index.ts          # servidor HTTP e rotas
+```
