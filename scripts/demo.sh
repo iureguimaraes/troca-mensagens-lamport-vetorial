@@ -48,3 +48,7 @@ sleep "$ESPERA"
 
 passo "Pronto. Abra http://localhost:8080"
 echo "  Compare no painel: a -> g (causal) · a || c (concorrentes) · f || e (concorrentes)"
+
+echo ""
+echo "== Verificação automática =="
+node "$(dirname "$0")/verify.mjs"
