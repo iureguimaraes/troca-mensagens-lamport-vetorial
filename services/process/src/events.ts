@@ -28,10 +28,10 @@ function format(e: ProcessEvent): string {
   const peers = (e.peers ?? []).map((id) => `P${id}`).join(",");
 
   let msg = "";
-  if (e.type === "SEND") msg = `msg=${e.msgId} → ${peers}`;
-  if (e.type === "RECEIVE") msg = `msg=${e.msgId} ← ${peers}`;
+  if (e.type === "SEND") msg = `msg=${e.msgId} -> ${peers}`;
+  if (e.type === "RECEIVE") msg = `msg=${e.msgId} <- ${peers}`;
 
-  const line = `${p} ${type} ${msg.padEnd(22)} L=${e.lamport}  V=[${e.vectorBefore}] → [${e.vectorAfter}]`;
+  const line = `${p} ${type} ${msg.padEnd(22)} L=${e.lamport}  V=[${e.vectorBefore}] -> [${e.vectorAfter}]`;
   const color = COLORS[(e.process - 1) % COLORS.length];
   return `${color}${line}${RESET}`;
 }

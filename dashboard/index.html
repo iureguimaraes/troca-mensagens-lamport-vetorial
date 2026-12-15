@@ -1,110 +1,116 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-theme="light">
   <head>
     <meta charset="UTF-8" />
-    <title>Painel — Relógios Lógicos</title>
+    <title>Painel de relógios lógicos</title>
+    <link
+      rel="stylesheet"
+      href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css"
+    />
     <style>
+      :root {
+        --pico-font-size: 100%;
+      }
       body {
-        font-family: system-ui, sans-serif;
-        margin: 2rem;
-        background: #111;
-        color: #eee;
+        font-variant-ligatures: none;
+        font-feature-settings: "calt" 0;
+      }
+      main {
+        padding-top: 1.5rem;
       }
       .ok {
-        color: #4ade80;
+        color: #2e7d32;
       }
       .erro {
-        color: #f87171;
-      }
-      #status {
-        display: flex;
-        gap: 1.5rem;
-        list-style: none;
-        padding: 0;
-      }
-      table {
-        border-collapse: collapse;
-        width: 100%;
-        font-size: 14px;
-      }
-      th,
-      td {
-        border-bottom: 1px solid #333;
-        padding: 6px 10px;
-        text-align: left;
-        white-space: nowrap;
-      }
-      th {
-        background: #1c1c1c;
-        position: sticky;
-        top: 0;
-      }
-      td.mono {
-        font-family: ui-monospace, monospace;
+        color: #c62828;
       }
       .p1 {
-        color: #60a5fa;
+        color: #2563eb;
       }
       .p2 {
-        color: #4ade80;
+        color: #16a34a;
       }
       .p3 {
-        color: #f472b6;
+        color: #c026d3;
       }
       .tipo {
         font-weight: 600;
       }
 
-      #filtros {
-        margin-bottom: 1rem;
+      #status {
+        display: flex;
+        gap: 1.5rem;
+        padding: 0;
+        margin-bottom: 0.25rem;
+      }
+      #status li {
+        list-style: none;
+      }
+      #resumo {
+        color: var(--pico-muted-color);
+        font-size: 0.875rem;
       }
       #filtros label {
-        margin-right: 1rem;
-        cursor: pointer;
+        display: inline-flex;
+        margin-right: 1.25rem;
       }
 
+      table {
+        font-size: 0.875rem;
+      }
+      th,
+      td {
+        white-space: nowrap;
+        vertical-align: middle;
+      }
+      td.mono {
+        font-family: var(--pico-font-family-monospace);
+      }
       tbody tr[data-msg-id] {
         cursor: pointer;
       }
-      tr.par {
-        background: #3b3b1a;
-      }
       tr.par td {
-        border-bottom-color: #facc15;
+        background: #fef9c3;
+      }
+      tr.selecionado td {
+        background: #dbeafe;
+      }
+
+      #comparacao {
+        white-space: pre-line;
+        font-family: var(--pico-font-family-monospace);
+        font-size: 0.875rem;
+        line-height: 1.7;
       }
 
       #diagrama-box {
         overflow-x: auto;
-        margin: 1rem 0 2rem;
-        border: 1px solid #333;
-        background: #161616;
       }
       #diagrama text {
-        fill: #aaa;
+        fill: var(--pico-muted-color);
         font-size: 12px;
-        font-family: ui-monospace, monospace;
+        font-family: var(--pico-font-family-monospace);
       }
       #diagrama text[class] {
         fill: currentColor;
         font-weight: 600;
       }
       #diagrama .linha {
-        stroke: #555;
+        stroke: #cbd5e1;
         stroke-width: 2;
       }
       #diagrama .tick {
-        stroke: #2a2a2a;
+        stroke: #f1f5f9;
       }
       #diagrama circle {
         fill: currentColor;
-        stroke: #111;
+        stroke: #fff;
         stroke-width: 2;
       }
       #diagrama circle.interno {
-        fill: #161616;
+        fill: #fff;
         stroke: currentColor;
       }
-
       #diagrama marker path {
         fill: currentColor;
       }
@@ -114,81 +120,71 @@
         fill: none;
         opacity: 0.8;
       }
-
       #diagrama circle[data-msg-id] {
         cursor: pointer;
       }
       #diagrama circle.par {
-        stroke: #facc15;
+        stroke: #eab308;
         stroke-width: 3;
       }
       #diagrama .msg.par {
         stroke-width: 4;
         opacity: 1;
       }
-
-      #comparacao {
-        margin: 1rem 0;
-        padding: 0.75rem 1rem;
-        border: 1px solid #333;
-        background: #161616;
-      }
-      tr.selecionado td {
-        background: #1e293b;
-      }
-      #comparacao {
-        white-space: pre-line;
-        line-height: 1.6;
-        font-family: ui-monospace, monospace;
-        font-size: 13px;
-      }
-
       #diagrama circle.selecionado {
-        stroke: #e2e8f0;
+        stroke: #0f172a;
         stroke-width: 3;
       }
       #diagrama text.rotulo {
-        fill: #e2e8f0;
+        fill: #0f172a;
         font-weight: 700;
         font-size: 13px;
+      }
+      article {
+        box-shadow: none;
+        border: 1px solid #e2e8f0;
       }
     </style>
   </head>
   <body>
-    <h1>Painel — Relógios Lógicos</h1>
-    <ul id="status"></ul>
-    <p id="resumo"></p>
+    <main class="container-fluid">
+      <h1>Painel de relógios lógicos</h1>
+      <ul id="status"></ul>
+      <p id="resumo"></p>
 
-    <div id="filtros">
-      Mostrar:
-      <label class="p1"><input type="checkbox" value="1" checked /> P1</label>
-      <label class="p2"><input type="checkbox" value="2" checked /> P2</label>
-      <label class="p3"><input type="checkbox" value="3" checked /> P3</label>
-    </div>
+      <div id="filtros">
+        Mostrar:
+        <label class="p1"><input type="checkbox" value="1" checked /> P1</label>
+        <label class="p2"><input type="checkbox" value="2" checked /> P2</label>
+        <label class="p3"><input type="checkbox" value="3" checked /> P3</label>
+      </div>
 
-    <div id="comparacao"></div>
+      <article id="comparacao"></article>
 
-    <h2>Diagrama espaço-tempo</h2>
-    <div id="diagrama-box"><svg id="diagrama"></svg></div>
-    <h2>Eventos</h2>
+      <h2>Diagrama espaço-tempo</h2>
+      <article id="diagrama-box"><svg id="diagrama"></svg></article>
+      <h2>Eventos</h2>
 
-    <table>
-      <thead>
-        <tr>
-          <th>Comparar</th>
-          <th>Lamport</th>
-          <th>Processo</th>
-          <th>Tipo</th>
-          <th>msgId</th>
-          <th>De / Para</th>
-          <th>Corpo</th>
-          <th>Vetor antes</th>
-          <th>Vetor depois</th>
-          <th>Hora</th>
-        </tr>
-      </thead>
-      <tbody id="linhas"></tbody>
-    </table>
+      <div class="overflow-auto">
+        <table>
+          <thead>
+            <tr>
+              <th>Comparar</th>
+              <th>Lamport</th>
+              <th>Processo</th>
+              <th>Tipo</th>
+              <th>msgId</th>
+              <th>De / Para</th>
+              <th>Corpo</th>
+              <th>Vetor antes</th>
+              <th>Vetor depois</th>
+              <th>Hora</th>
+            </tr>
+          </thead>
+          <tbody id="linhas"></tbody>
+        </table>
+      </div>
+    </main>
 
     <script>
       const PROCESSOS = [
@@ -237,7 +233,7 @@
         if (rel === "before" || rel === "after") {
           const [x, y] = rel === "before" ? ["a", "b"] : ["b", "a"];
           vetor = `Vetor: ${x} -> ${y} (${x} aconteceu antes de ${y}: relação causal)`;
-          lamport = `Lamport: L(a)=${la}, L(b)=${lb} <- consistente: se ${x} <- ${y}, então L(${x}) < L(${y})`;
+          lamport = `Lamport: L(a)=${la}, L(b)=${lb} -> consistente: se ${x} -> ${y}, então L(${x}) < L(${y})`;
         } else if (rel === "concurrent") {
           vetor = "Vetor: a || b (concorrentes: nenhum vetor domina o outro)";
           lamport =
@@ -260,7 +256,7 @@
           box.textContent =
             'Marque 2 eventos na coluna "Comparar" para ver a relação entre eles.';
         } else if (evs.length === 1) {
-          box.textContent = `a = ${descreverEvento(evs[0])} · marque mais 1 evento`;
+          box.textContent = `a = ${descreverEvento(evs[0])}. Marque mais 1 evento`;
         } else {
           box.textContent =
             `a = ${descreverEvento(evs[0])}\n` +
@@ -466,11 +462,11 @@
         const nomes = (ev.peers ?? []).map((n) => `P${n}`).join(", ");
         if (ev.type === "SEND") return `-> ${nomes}`;
         if (ev.type === "RECEIVE") return `<- ${nomes}`;
-        return "—";
+        return "-";
       }
 
       function vetorTexto(v) {
-        return v ? `[${v.join(", ")}]` : "—";
+        return v ? `[${v.join(", ")}]` : "-";
       }
 
       function horaTexto(iso) {
@@ -525,17 +521,17 @@
           tr.appendChild(celula(ev.lamport, "mono"));
           tr.appendChild(celula(`P${ev.process}`, `${cor} tipo`));
           tr.appendChild(celula(ev.type, `${cor} tipo`));
-          tr.appendChild(celula(ev.msgId ?? "—", "mono"));
+          tr.appendChild(celula(ev.msgId ?? "-", "mono"));
           tr.appendChild(celula(deParaTexto(ev)));
-          tr.appendChild(celula(ev.body ?? "—"));
+          tr.appendChild(celula(ev.body ?? "-"));
           tr.appendChild(celula(vetorTexto(ev.vectorBefore), "mono"));
           tr.appendChild(celula(vetorTexto(ev.vectorAfter), "mono"));
           tr.appendChild(celula(horaTexto(ev.at), "mono"));
           tbody.appendChild(tr);
         }
         document.getElementById("resumo").textContent =
-          `${eventos.length} de ${total} eventos · atualiza a cada ${INTERVALO_MS / 1000}s` +
-          (msgDestacada ? ` · destacando ${msgDestacada}` : "");
+          `${eventos.length} de ${total} eventos, atualiza a cada ${INTERVALO_MS / 1000}s` +
+          (msgDestacada ? `, destacando ${msgDestacada}` : "");
       }
 
       document.getElementById("diagrama").addEventListener("click", (e) => {
